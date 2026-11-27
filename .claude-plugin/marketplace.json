@@ -1,0 +1,15 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "kj-builds-learn",
+  "description": "Learn, from KJ Rainey: use Claude to get good at anything, faster.",
+  "owner": {
+    "name": "KJ Rainey"
+  },
+  "plugins": [
+    {
+      "name": "learn",
+      "source": "./",
+      "description": "Interviews you about what you want to learn, builds a personal guide and practice app, then improves them with the best YouTube videos on the subject."
+    }
+  ]
+}

@@ -1,0 +1,366 @@
+<title>Video Picker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* The look of the YT Value Extractor results page: YouTube-style grid, one red accent, neutral grays from #0f0f0f, soft 8px corners.
+   One dark look on purpose: a wall of thumbnails reads best on black, like the site they come from. */
+:root{
+  color-scheme:dark;
+  --primary-500:#ff0034;--primary-600:#d50029;
+  --neutral-50:#fafafa;--neutral-400:#a1a1a1;--neutral-500:#6c6c6c;--neutral-600:#545454;--neutral-700:#434343;--neutral-800:#2b2b2b;--neutral-900:#1e1e1e;--neutral-950:#0f0f0f;
+  --error-600:#dc2626;
+  --bg:var(--neutral-950);--surface:var(--neutral-900);--surface-2:var(--neutral-800);--surface-3:var(--neutral-700);
+  --border:var(--neutral-800);--border-strong:var(--neutral-700);
+  --text:var(--neutral-50);--text-2:var(--neutral-400);--text-3:var(--neutral-500);
+  --accent:var(--primary-500);--on-accent:#fff;
+  --font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --h5:24px;--h6:20px;--body:16px;--body-sm:14px;--caption:12px;
+  --r:8px;--r-sm:4px;
+  --gl:max(24px, env(safe-area-inset-left, 0px));--gr:max(24px, env(safe-area-inset-right, 0px));--st:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box}
+html{scrollbar-gutter:stable}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:var(--body);line-height:1.5;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+body::before{content:"";position:fixed;inset:0 0 auto;height:var(--st);z-index:25;background:var(--bg)}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+[hidden]{display:none!important}
+.eyebrow{font-size:var(--caption);line-height:1.4;font-weight:500;text-transform:uppercase;letter-spacing:.08em;color:var(--text-2)}
+.caption{font-size:var(--caption);line-height:1.4}
+
+/* top bar */
+.top{position:sticky;top:var(--st);z-index:20;height:64px;background:var(--bg);display:grid;grid-template-columns:minmax(200px,auto) minmax(180px,560px) minmax(max-content,1fr);align-items:center;gap:16px;padding:0 var(--gr) 0 var(--gl);border-bottom:1px solid var(--border)}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.mark{width:32px;height:32px;border-radius:var(--r);background:var(--accent);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.mark::after{content:"";border-left:11px solid var(--on-accent);border-top:7px solid transparent;border-bottom:7px solid transparent;margin-left:3px}
+.brand-title{font-size:var(--h6);line-height:1.2;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-sub{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search{display:flex;align-items:center;height:40px;gap:8px;min-width:0}
+.search input{flex:1;width:0;min-width:0;height:40px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);color:var(--text);padding:0 14px;font:inherit;font-size:var(--body-sm);outline:0}
+.search input::placeholder{color:var(--text-3)}
+.search input:focus{border-color:var(--neutral-500)}
+.search .sbtn{width:40px;height:40px;flex:none;background:var(--surface-2);border-radius:var(--r);display:flex;align-items:center;justify-content:center}
+.search .sbtn:hover{background:var(--surface-3)}
+.search .sbtn svg{width:20px;height:20px;fill:currentColor}
+.actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.selcount{color:var(--text-2);font-size:var(--body-sm);margin-right:6px;white-space:nowrap}
+.selcount b{color:var(--text);font-weight:600}
+
+/* buttons + chips */
+.btn{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 14px;border-radius:var(--r);background:var(--surface-2);color:var(--text);font-size:var(--body-sm);font-weight:500;white-space:nowrap}
+.btn:hover{background:var(--surface-3)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.primary{background:var(--neutral-50);color:var(--neutral-950)}
+.btn.primary:hover{background:var(--accent);color:var(--on-accent)}
+.btn.lift{background:var(--surface-3)}
+.btn.lift:hover{background:var(--neutral-600)}
+.chip{height:32px;padding:0 12px;border-radius:var(--r);background:var(--surface-2);color:var(--text);font-size:var(--body-sm);font-weight:500;white-space:nowrap;flex:none;display:inline-flex;align-items:center;gap:6px}
+.chip:hover{background:var(--surface-3)}
+.chip.on{background:var(--text);color:var(--bg)}
+.chip.on:hover{background:#fff}
+.chip.sel-on{background:var(--accent);color:var(--on-accent)}
+
+/* chips row */
+.chips{position:sticky;top:calc(64px + var(--st));z-index:19;background:var(--bg);display:flex;align-items:center;gap:10px;padding:12px var(--gr) 12px var(--gl)}
+.chip-scroll{display:flex;gap:8px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;align-items:center;mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);padding-right:40px}
+.chip-scroll::-webkit-scrollbar{display:none}
+.chip-sep{width:1px;height:20px;background:var(--border-strong);flex:none;align-self:center}
+.dd{position:relative;flex:none}
+.dd .chip{color:var(--text-2)}
+.dd .chip.sortbtn{color:var(--text)}
+.dd .chip::after{content:"";border-top:5px solid currentColor;border-left:4px solid transparent;border-right:4px solid transparent;margin-top:1px}
+.dd-panel{display:none;position:absolute;right:0;top:calc(100% + 8px);width:min(480px,calc(100vw - 48px));max-height:70vh;overflow:auto;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r);padding:14px 18px;box-shadow:0 8px 32px rgba(0,0,0,.6);z-index:30}
+.dd.open .dd-panel{display:block}
+.dd.open .chip{background:var(--surface-3);color:var(--text)}
+.dd-panel.menu{left:0;right:auto;width:180px;padding:6px}
+.dd-panel.menu button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 12px;border-radius:var(--r-sm);font-size:var(--body-sm);font-weight:500}
+.dd-panel.menu button:hover,.dd-panel.menu button.on{background:var(--surface-2)}
+.dd-panel.menu button.on::after{content:"\2713";color:var(--text-2);font-size:var(--caption)}
+.dd-round{margin-bottom:10px}
+.dd-round:last-child{margin-bottom:0}
+.dd-round h4{margin:0 0 4px;font-size:var(--body-sm);font-weight:600}
+.dd-round h4 span{color:var(--text-2);font-weight:400}
+.dd-round ul{margin:0;padding:0;list-style:none;color:var(--text-2);font-size:var(--body-sm);line-height:1.7}
+
+/* grid */
+.wrap{padding:8px var(--gr) 120px var(--gl);max-width:1800px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:40px 16px;align-items:start}
+@media (max-width:1100px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{display:flex;flex-direction:column;min-width:0;padding:8px;margin:-8px;border-radius:calc(var(--r) + 4px);transition:background .12s}
+.card:hover{background:var(--surface)}
+.thumb{position:relative;display:block;aspect-ratio:16/9;max-width:100%;border-radius:var(--r);overflow:hidden;background:#000;transition:box-shadow .12s}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.dur{position:absolute;right:8px;bottom:8px;background:rgba(15,15,15,.85);color:var(--text);font-size:var(--caption);font-weight:500;padding:4px 5px;border-radius:var(--r-sm);line-height:1}
+.card.sel .thumb{box-shadow:0 0 0 2px var(--accent)}
+.info{display:flex;gap:12px;padding-top:12px;min-width:0;position:relative}
+.avatar{width:36px;height:36px;border-radius:50%;flex:none;overflow:hidden;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--text);font-size:var(--body-sm)}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.text{flex:1;min-width:0;display:flex;flex-direction:column;min-height:70px}
+.title{font-size:var(--body);line-height:1.4;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:4px}
+.row{position:absolute;right:-12px;bottom:-12px;margin:0;padding:0}
+.meta{color:var(--text-2);font-size:var(--body-sm);line-height:1.5;white-space:nowrap;display:flex;align-items:center;gap:8px;min-width:0;padding-right:36px}
+.meta .chn{overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.meta .vc{display:inline-flex;align-items:center;gap:3px;flex:none}
+.meta .vc svg{width:15px;height:15px}
+.meta>span:last-child{flex:none}
+.savebtn{width:48px;height:48px;padding:0;border-radius:50%;background:none;color:var(--text);display:inline-flex;align-items:center;justify-content:center;opacity:0;transition:opacity .12s,background .12s}
+.savebtn svg{width:32px;height:32px;fill:currentColor}
+.savebtn .ic-filled{display:none}
+.card:hover .savebtn{opacity:.45}
+.savebtn:hover,.savebtn:focus-visible{opacity:1!important;background:rgba(255,255,255,.08)}
+.card.sel .savebtn{opacity:1;color:var(--accent)}
+.card.sel .savebtn .ic-outline{display:none}
+.card.sel .savebtn .ic-filled{display:block}
+@media (hover:none){.savebtn{opacity:.6}}
+.empty{color:var(--text-2);padding:80px 0;text-align:center;font-size:var(--body)}
+
+/* saved modal */
+.modal-bg{position:fixed;inset:0;background:rgba(15,15,15,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:50;padding:24px}
+.modal{position:relative;width:min(580px,100%);max-height:100%;overflow:auto;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r);padding:28px 28px 22px;box-shadow:0 24px 80px rgba(0,0,0,.7)}
+.mclose{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:50%;color:var(--text-2);font-size:16px}
+.mclose:hover{background:var(--surface-2);color:var(--text)}
+.mtitle{margin:6px 0 22px;display:flex;align-items:center;gap:10px;font-size:var(--h5);font-weight:700;line-height:1.2;letter-spacing:-.01em}
+.msaved{width:26px;height:26px;fill:var(--accent);flex:none}
+.mhead{margin:0 0 8px;font-size:var(--body);font-weight:700}
+.mopt{background:var(--surface-2);border-radius:var(--r);padding:14px 16px;margin-bottom:18px}
+.mcopy{display:flex;gap:10px;align-items:center}
+.mcopy code{flex:1;min-width:0;overflow-wrap:anywhere;font-family:var(--font);font-size:var(--body-sm);background:var(--bg);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;color:var(--text);line-height:1.45;max-height:120px;overflow:auto}
+.mcopy code em{color:var(--text-2);font-style:italic}
+.mcopy .btn{flex:none}
+.modal .caption{margin:-2px 0 0;text-align:center;color:var(--text-3)}
+
+/* toast */
+#toast{position:fixed;left:24px;bottom:24px;background:var(--surface);border:1px solid var(--border-strong);color:var(--text);padding:12px 16px;border-radius:var(--r);font-size:var(--body-sm);font-weight:500;opacity:0;transform:translateY(12px);transition:.2s;pointer-events:none;z-index:40;max-width:min(520px,calc(100vw - 48px));box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#toast.show{opacity:1;transform:none}
+#toast.err{background:var(--error-600);border-color:var(--error-600);color:#fff}
+
+@media (max-width:900px){
+  :root{--gl:max(12px, env(safe-area-inset-left, 0px));--gr:max(12px, env(safe-area-inset-right, 0px))}
+  .top{grid-template-columns:auto 1fr auto;gap:10px}
+  .brand-title,.brand-sub,.selcount{display:none}
+  .grid{gap:24px 12px}
+}
+@media (max-width:700px){.chips{flex-wrap:wrap}.chip-sep{display:none}.chip-scroll{order:5;flex-basis:100%}#onlysel{margin-left:auto}}
+@media (max-width:480px){#dd,.search .sbtn{display:none}}
+@media (max-width:600px){.mcopy{flex-direction:column;align-items:stretch}.modal{padding:22px 18px 18px}#selall{display:none}}
+@media (max-width:560px){.grid{grid-template-columns:1fr}.card{padding:0;margin:0}}
+</style>
+
+<header class="top">
+  <div class="brand"><span class="mark"></span><div style="min-width:0"><div class="brand-title" id="ptitle"></div><div class="brand-sub eyebrow" id="psub"></div></div></div>
+  <form class="search" onsubmit="return false"><input type="text" id="q" placeholder="Filter results" autocomplete="off" aria-label="Filter results"><button type="button" class="sbtn" id="sbtn" title="Filter" aria-label="Filter"><svg viewBox="0 0 24 24"><path d="M20.87 20.17l-5.59-5.59C16.35 13.35 17 11.75 17 10c0-3.87-3.13-7-7-7s-7 3.13-7 7 3.13 7 7 7c1.75 0 3.35-.65 4.58-1.71l5.59 5.59.7-.71zM10 16c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"/></svg></button></form>
+  <div class="actions"><span class="selcount"><b id="count">0</b> selected</span><button type="button" class="btn lift" id="selall" title="Select every video currently shown">Select all</button><button type="button" class="btn primary" id="save">Save selection</button></div>
+</header>
+<div class="chips">
+  <div class="dd" id="sortdd"><button type="button" class="chip sortbtn" id="sortbtn"><span id="sortlabel">Best match</span></button>
+    <div class="dd-panel menu"><button type="button" class="on" data-sort="score">Best match</button><button type="button" data-sort="views">Most views</button><button type="button" data-sort="newest">Newest</button><button type="button" data-sort="longest">Longest</button><button type="button" data-sort="shortest">Shortest</button></div></div>
+  <span class="chip-sep"></span>
+  <div class="chip-scroll" id="kws"></div>
+  <button type="button" class="chip" id="newround" hidden></button>
+  <button type="button" class="chip" id="onlysel">Selected only</button>
+  <div class="dd" id="dd"><button type="button" class="chip" id="ddbtn"></button><div class="dd-panel" id="ddpanel"></div></div>
+</div>
+<main class="wrap">
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>Nothing matches.</div>
+</main>
+<div class="modal-bg" id="mbg" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+    <button type="button" class="mclose" id="mclose" aria-label="Close">&#10005;</button>
+    <div class="eyebrow">Selection saved</div>
+    <h2 class="mtitle" id="mtitle"><svg class="msaved" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18l7-5 7 5V3z"/></svg><span><span id="mcount">0</span> videos saved</span></h2>
+    <h3 class="mhead">Want a different direction first?</h3>
+    <div class="mopt"><div class="mcopy"><code id="mtext1"></code><button type="button" class="btn lift" data-copy-el="mtext1">Copy message</button></div></div>
+    <h3 class="mhead">Ready to build version 2</h3>
+    <div class="mopt"><div class="mcopy"><code id="mtext2"></code><button type="button" class="btn primary" data-copy-el="mtext2">Copy message</button></div></div>
+    <p class="caption">Paste the message into the chat with Claude. Or close this and keep browsing; save again any time.</p>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const D = __DATA__;
+const LS = "learn-picker-picks";
+const sel = new Set(D.selected);
+/* store: "loading" until we know where picks are kept, then "cloud" (saved to this page, Claude can read them) or "local" (this browser only; the copied message carries the picks) */
+let store = "loading", ref = null, saving = null, dirty = false, failed = false;
+let sortKey = "score", kw = "", onlySel = false, onlyRound = 0;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0"); return h ? h + ":" + String(m).padStart(2, "0") + ":" + x : m + ":" + x; };
+const count = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n);
+const age = iso => { const d = (Date.now() - Date.parse(iso)) / 864e5; if (!isFinite(d)) return ""; const f = (n, w) => n + " " + w + (n === 1 ? "" : "s") + " ago"; return d < 30 ? f(Math.max(1, Math.round(d)), "day") : d < 365 ? f(Math.round(d / 30), "month") : f(Math.round(d / 365), "year"); };
+const norm = t => (t || "").toLowerCase().replace(/[-’']/g, " ");
+const validId = x => typeof x === "string" && /^[A-Za-z0-9_-]{11}$/.test(x);
+const latest = D.rounds.length ? D.rounds[D.rounds.length - 1].round : 1;
+const nTerms = D.rounds.reduce((a, r) => a + r.terms.length, 0);
+const roundLabel = !D.rounds.length ? "No searches yet" : D.rounds.length === 1 ? "Round " + latest + " \u00b7 " + nTerms + " searches" : D.rounds.length + " rounds \u00b7 " + nTerms + " searches";
+const PAGE_TITLE = D.title + " \u00b7 Video Picker";
+const BOOKMARK = '<svg class="ic-outline" viewBox="0 0 24 24"><path d="M18 4v15.06l-5.42-3.87-.58-.42-.58.42L6 19.06V4h12m1-1H5v18l7-5 7 5V3z"/></svg><svg class="ic-filled" viewBox="0 0 24 24"><path d="M5 3v18l7-5 7 5V3z"/></svg>';
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+
+$("ptitle").textContent = D.title;
+$("psub").textContent = D.videos.length + " results \u00b7 " + roundLabel;
+
+const toastEl = $("toast");
+function toast(msg, err) { toastEl.textContent = msg; toastEl.className = "show" + (err ? " err" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.className = "", 3200); }
+
+/* cards */
+const grid = $("grid");
+const cards = D.videos.map(v => {
+  const url = "https://www.youtube.com/watch?v=" + encodeURIComponent(v.id);
+  const c = el("article", "card");
+  const th = el("a", "thumb"), img = el("img");
+  th.href = url; th.target = "_blank"; th.rel = "noopener";
+  img.alt = ""; img.hidden = true;
+  th.append(img, el("span", "dur", clock(v.dur)));
+  const info = el("div", "info"), av = el("div", "avatar", (v.channel.slice(0, 1) || "?").toUpperCase()), text = el("div", "text");
+  av.title = v.channel;
+  const title = el("a", "title", v.title);
+  title.href = url; title.target = "_blank"; title.rel = "noopener"; title.title = v.title + "\nMatched: " + v.terms.join(", ");
+  const meta = el("div", "meta"), vc = el("span", "vc");
+  vc.innerHTML = PLAY; vc.append(count(v.views));
+  meta.append(el("span", "chn", v.channel), vc);
+  const a = age(v.published); if (a) meta.append(el("span", "", a));
+  const row = el("div", "row"), btn = el("button", "savebtn");
+  btn.type = "button"; btn.innerHTML = BOOKMARK;
+  btn.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); toggle(x); });
+  row.append(btn); text.append(title, meta, row); info.append(av, text); c.append(th, info);
+  const x = { v, c, img, av, btn, shown: true, text: norm(v.title + " " + v.channel + " " + (v.desc || "")) };
+  return x;
+});
+/* Images ship beside the page as one file, because a published page cannot load images from other sites. */
+fetch("thumbs.json").then(r => r.ok ? r.json() : {}).then(t => {
+  const ok = u => typeof u === "string" && u.startsWith("data:image/");
+  cards.forEach(x => {
+    if (ok(t[x.v.id])) { x.img.src = t[x.v.id]; x.img.hidden = false; }
+    const a = x.v.ch && t["ch:" + x.v.ch];
+    if (ok(a)) { const i = el("img"); i.alt = ""; i.src = a; x.av.replaceChildren(i); }
+  });
+}).catch(() => {});
+
+/* chips */
+const kwChips = [["", "All"]].concat((D.keywords || []).map(k => [k, k.slice(0, 1).toUpperCase() + k.slice(1)])).map(([k, t]) => {
+  const b = el("button", "chip" + (k ? "" : " on"), t); b.type = "button";
+  b.addEventListener("click", () => { kw = (k && kw !== k) ? k : ""; kwChips.forEach(([k2, b2]) => b2.classList.toggle("on", k2 === kw)); applyFilter(); });
+  $("kws").append(b); return [k, b];
+});
+const scroller = $("kws");
+scroller.addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { scroller.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+const newRoundChip = $("newround");
+if (D.rounds.length > 1) {
+  newRoundChip.hidden = false; newRoundChip.textContent = "Round " + latest + " only";
+  newRoundChip.addEventListener("click", () => { onlyRound = onlyRound ? 0 : latest; newRoundChip.classList.toggle("on", !!onlyRound); applyFilter(); });
+}
+const onlyChip = $("onlysel");
+onlyChip.addEventListener("click", () => { onlySel = !onlySel; onlyChip.classList.toggle("sel-on", onlySel); applyFilter(); });
+$("ddbtn").textContent = roundLabel;
+D.rounds.forEach(r => {
+  const box = el("div", "dd-round"), h = el("h4", "", "Round " + r.round + " "), ul = el("ul");
+  h.append(el("span", "", "\u00b7 " + r.terms.length + " searches"));
+  r.terms.forEach(t => ul.append(el("li", "", t)));
+  box.append(h, ul); $("ddpanel").append(box);
+});
+const sortdd = $("sortdd"), dd = $("dd"), sortBtns = [...document.querySelectorAll("[data-sort]")];
+$("sortbtn").addEventListener("click", e => { e.stopPropagation(); dd.classList.remove("open"); sortdd.classList.toggle("open"); });
+$("ddbtn").addEventListener("click", e => { e.stopPropagation(); sortdd.classList.remove("open"); dd.classList.toggle("open"); });
+document.addEventListener("click", e => { if (!dd.contains(e.target)) dd.classList.remove("open"); if (!sortdd.contains(e.target)) sortdd.classList.remove("open"); });
+sortBtns.forEach(b => b.addEventListener("click", () => { sortKey = b.dataset.sort; sortBtns.forEach(x => x.classList.toggle("on", x === b)); $("sortlabel").textContent = b.textContent; sortdd.classList.remove("open"); applySort(); }));
+
+/* sort, filter, paint */
+const keys = { score: v => -v.score, views: v => -v.views, newest: v => -(Date.parse(v.published) || 0), longest: v => -v.dur, shortest: v => v.dur };
+function applySort() { const k = keys[sortKey]; cards.sort((a, b) => (k(a.v) - k(b.v)) || (b.v.views - a.v.views)); grid.append(...cards.map(x => x.c)); }
+function applyFilter() {
+  const q = norm($("q").value.trim()); let shown = 0;
+  cards.forEach(x => {
+    x.shown = (!q || x.text.includes(q)) && (!kw || x.text.includes(kw)) && (!onlySel || sel.has(x.v.id)) && (!onlyRound || x.v.round === onlyRound);
+    x.c.hidden = !x.shown; if (x.shown) shown++;
+  });
+  $("empty").hidden = shown > 0; updateSelAll();
+}
+function paint(x) { const on = sel.has(x.v.id); x.c.classList.toggle("sel", on); x.btn.title = on ? "Saved (click to remove)" : "Save"; x.btn.setAttribute("aria-label", x.btn.title); x.btn.setAttribute("aria-pressed", on); }
+function updateCount() { $("count").textContent = sel.size; document.title = (sel.size ? "(" + sel.size + ") " : "") + PAGE_TITLE; }
+const selAllBtn = $("selall");
+const visible = () => cards.filter(x => x.shown);
+function updateSelAll() { const vis = visible(), all = vis.length > 0 && vis.every(x => sel.has(x.v.id)); selAllBtn.textContent = all ? "Deselect all" : "Select all"; selAllBtn.title = all ? "Deselect every video currently shown" : "Select every video currently shown"; selAllBtn.disabled = !vis.length; }
+function refresh() { cards.forEach(paint); updateCount(); if (onlySel) applyFilter(); else updateSelAll(); }
+function toggle(x) { if (sel.has(x.v.id)) sel.delete(x.v.id); else sel.add(x.v.id); changed(); refresh(); }
+selAllBtn.addEventListener("click", () => {
+  const vis = visible(), all = vis.every(x => sel.has(x.v.id));
+  vis.forEach(x => { if (all) sel.delete(x.v.id); else sel.add(x.v.id); });
+  changed(); refresh(); toast((all ? "Deselected " : "Selected ") + vis.length + " shown.");
+});
+$("q").addEventListener("input", applyFilter);
+$("sbtn").addEventListener("click", () => $("q").focus());
+
+/* saving: every change is written in the background, one write at a time; "Save selection" confirms it and shows what to say next */
+function changed() {
+  try { localStorage.setItem(LS, JSON.stringify([...sel])); } catch (e) {}
+  if (store === "cloud") { dirty = true; push(); }
+}
+function push() {
+  if (!ref) return Promise.resolve();
+  if (!saving) saving = (async () => {
+    while (dirty) {
+      dirty = false;
+      try { await ref.set({ ids: [...sel], updated: new Date().toISOString() }); failed = false; }
+      catch (e) { failed = true; break; }
+    }
+    saving = null;
+  })();
+  return saving;
+}
+const mbg = $("mbg");
+function openSaved(carry) {
+  const n = sel.size, picks = carry ? " My picks: " + [...sel].join(" ") : "";
+  $("mcount").textContent = n;
+  const m1 = $("mtext1"); m1.replaceChildren("I saved " + n + " videos so far. Run another search round. New direction: ", el("em", "", "[what you want more or less of]"), picks);
+  $("mtext2").textContent = "Done picking. I saved " + n + " videos in the Video Picker. Pull the transcripts and build version 2." + picks;
+  document.querySelectorAll("[data-copy-el]").forEach(b => b.textContent = "Copy message");
+  mbg.hidden = false;
+}
+const closeSaved = () => { mbg.hidden = true; };
+$("mclose").addEventListener("click", closeSaved);
+mbg.addEventListener("click", e => { if (e.target === mbg) closeSaved(); });
+document.querySelectorAll("[data-copy-el]").forEach(b => b.addEventListener("click", async () => {
+  const node = $(b.dataset.copyEl);
+  try { await navigator.clipboard.writeText(node.textContent); b.textContent = "Copied. Paste it into Claude"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents(node); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Could not reach the clipboard. The text is selected; copy it.", true); }
+}));
+async function save() {
+  if (!sel.size) { toast("Nothing selected yet. Hover a card and click the bookmark.", true); return; }
+  if (store === "cloud") { dirty = true; await push(); }
+  /* When this page cannot save for the user, the copied message carries the picks to Claude instead. */
+  openSaved(store !== "cloud" || failed);
+}
+$("save").addEventListener("click", save);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !mbg.hidden) closeSaved();
+  if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); save(); }
+  if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus(); }
+});
+
+async function start() {
+  let db = null;
+  try { db = (window.claude && typeof window.claude.use === "function") ? await window.claude.use("db") : null; } catch (e) {}
+  if (db) {
+    try {
+      ref = db.doc("picks/current");
+      const snap = await ref.get();
+      const d = snap.exists ? snap.data() : null;
+      store = "cloud";
+      if (d && Array.isArray(d.ids)) { sel.clear(); d.ids.filter(validId).forEach(x => sel.add(x)); }
+      else if (sel.size) { dirty = true; push(); }
+    } catch (e) { ref = null; store = "loading"; }
+  }
+  if (store !== "cloud") {
+    store = "local";
+    try { const a = JSON.parse(localStorage.getItem(LS) || "null"); if (Array.isArray(a)) { sel.clear(); a.filter(validId).forEach(x => sel.add(x)); } } catch (e) {}
+  }
+  refresh(); applyFilter();
+}
+applySort(); refresh(); applyFilter();
+start();
+</script>
