@@ -188,7 +188,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 <script>
 "use strict";
 const D = __DATA__;
-const LS = "learn-picker-picks";
+const LS = "learn-picker-picks", LS_SEEN = "learn-picker-seen";
 const sel = new Set(D.selected);
 /* store: "loading" until we know where picks are kept, then "cloud" (saved to this page, Claude can read them) or "local" (this browser only; the copied message carries the picks) */
 let store = "loading", ref = null, saving = null, dirty = false, failed = false;
@@ -312,7 +312,7 @@ $("sbtn").addEventListener("click", () => $("q").focus());
 
 /* saving: every change is written in the background, one write at a time; "Save selection" confirms it and shows what to say next */
 function changed() {
-  try { localStorage.setItem(LS, JSON.stringify([...sel])); } catch (e) {}
+  try { localStorage.setItem(LS, JSON.stringify([...sel])); localStorage.setItem(LS_SEEN, JSON.stringify(SUG)); } catch (e) {}
   if (store === "cloud") { dirty = true; push(); }
 }
 function push() {
@@ -320,7 +320,7 @@ function push() {
   if (!saving) saving = (async () => {
     while (dirty) {
       dirty = false;
-      try { await ref.set({ ids: [...sel], updated: new Date().toISOString() }); failed = false; }
+      try { await ref.set({ ids: [...sel], seen: SUG, updated: new Date().toISOString() }); failed = false; }
       catch (e) { failed = true; break; }
     }
     saving = null;
@@ -357,6 +357,15 @@ document.addEventListener("keydown", e => {
   if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus(); }
 });
 
+/* Claude's suggestions: each one is selected for the user once. "seen" remembers which were already offered, so unselecting one sticks. */
+const HAVE = new Set(D.videos.map(v => v.id));
+const SUG = (D.suggested || []).filter(x => validId(x) && HAVE.has(x));
+function offer(seen) {
+  const was = new Set(Array.isArray(seen) ? seen : []), fresh = SUG.filter(x => !was.has(x) && !sel.has(x));
+  fresh.forEach(x => sel.add(x));
+  if (SUG.some(x => !was.has(x))) changed();
+  if (fresh.length) toast("Claude selected " + fresh.length + " to start you off. Unselect any you do not want.");
+}
 async function start() {
   let db = null;
   try { db = (window.claude && typeof window.claude.use === "function") ? await window.claude.use("db") : null; } catch (e) {}
@@ -368,11 +377,14 @@ async function start() {
       store = "cloud";
       if (d && Array.isArray(d.ids)) { sel.clear(); d.ids.filter(validId).forEach(x => sel.add(x)); }
       else if (sel.size) { dirty = true; push(); }
+      offer(d && d.seen);
     } catch (e) { ref = null; store = "loading"; }
   }
   if (store !== "cloud") {
     store = "local";
-    try { const a = JSON.parse(localStorage.getItem(LS) || "null"); if (Array.isArray(a)) { sel.clear(); a.filter(validId).forEach(x => sel.add(x)); } } catch (e) {}
+    let seen = null;
+    try { const a = JSON.parse(localStorage.getItem(LS) || "null"); if (Array.isArray(a)) { sel.clear(); a.filter(validId).forEach(x => sel.add(x)); } seen = JSON.parse(localStorage.getItem(LS_SEEN) || "null"); } catch (e) {}
+    offer(seen);
   }
   refresh(); applyFilter();
 }

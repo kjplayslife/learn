@@ -8,6 +8,7 @@ Run it from the project folder:
   python3 yt.py config key <KEY>           save the YouTube key once, for every project
   python3 yt.py config plan pro|max        remember the user's Claude plan
   python3 yt.py search "term" "term" ...   search, then build the picker page
+  python3 yt.py suggest ID ...             pre-select these videos on the picker page
   python3 yt.py page                       rebuild the picker page
   python3 yt.py picks [ID ...]             save the user's picks (when ids are given) and list them
   python3 yt.py transcripts [ID ...]       fetch transcripts for the picks (or the given ids)
@@ -391,6 +392,12 @@ def cmd_search(args):
           + ", ".join(f"{n} {k}" for k, n in dropped.items()) + ".")
     for term, found in per_term:
         print(f"  {sum(1 for v in found if v in videos):>2}  {term}")
+    fresh = sorted((videos[v] for v in new), key=lambda r: min(r["terms"].values()))
+    if fresh:
+        print("\nNew this round (id | length | views | channel | title):")
+        for r in fresh:
+            print(f"  {r['id']} | {clock(r['duration_s'])} | {count(r['views'])} | {r['channel'][:24]} | {r['title'][:90]}")
+        print("\nNext: choose the ones worth starting with and run `yt.py suggest <id> <id> ...` so the picker opens with them selected.")
     return cmd_page(args)
 
 
@@ -513,7 +520,7 @@ def build_picker(suggest=None):
     vids = sorted(all_videos().values(), key=lambda r: (-r["score"], -r["views"]))
     data = {
         "title": project_title(), "suggest": suggest, "selected": picked_ids(), "keywords": title_keywords(vids),
-        "quota": {"day": quota_day(), "searches": quota_left()[1]},
+        "quota": {"day": quota_day(), "searches": quota_left()[1]}, "suggested": suggested_ids(),
         "rounds": [{"round": r["round"], "terms": r.get("terms", [])} for r in rounds()],
         "videos": [{"id": v["id"], "title": v["title"], "channel": v["channel"], "ch": v.get("channel_id", ""),
                     "desc": v.get("description", ""), "views": v["views"],
@@ -534,6 +541,23 @@ def build_picker(suggest=None):
     thumbs = {j[0]: "data:image/jpeg;base64," + base64.b64encode(b).decode() for j, b in zip(jobs, got) if b}
     (out / "thumbs.json").write_text(json.dumps(thumbs), encoding="utf-8")
     return len(vids)
+
+
+def suggested_ids():
+    d = read_json(DATA / "suggested.json", {}) or {}
+    return [v for v in d.get("ids", []) if isinstance(v, str) and ID_RE.match(v)]
+
+
+def cmd_suggest(args):
+    """Remember the videos Claude thinks are worth starting with; the picker opens with them already selected."""
+    known = all_videos()
+    bad = [v for v in args.ids if v not in known]
+    if bad:
+        print("Not in the search results, skipped: " + ", ".join(bad))
+    ids = list(dict.fromkeys(suggested_ids() + [v for v in args.ids if v in known]))
+    write_json(DATA / "suggested.json", {"ids": ids})
+    print(f"{len(ids)} videos will be selected when the picker opens (the user can unselect any).")
+    return cmd_page(args)
 
 
 def cmd_page(args):
@@ -804,6 +828,9 @@ def main():
     p = sub.add_parser("page")
     p.add_argument("--suggest", type=int)
     p.set_defaults(fn=cmd_page)
+    p = sub.add_parser("suggest")
+    p.add_argument("ids", nargs="+")
+    p.set_defaults(fn=cmd_suggest)
     p = sub.add_parser("picks")
     p.add_argument("ids", nargs="*")
     p.set_defaults(fn=cmd_picks)
