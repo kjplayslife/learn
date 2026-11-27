@@ -11,6 +11,7 @@ Run it from the project folder:
   python3 yt.py page                       rebuild the picker page
   python3 yt.py picks [ID ...]             save the user's picks (when ids are given) and list them
   python3 yt.py transcripts [ID ...]       fetch transcripts for the picks (or the given ids)
+  python3 yt.py extract LINK ...           fetch transcripts straight from video links (needs no key)
   python3 yt.py verify FILE ...            check every YouTube timestamp link in these files
 
 Everything it writes goes in learn/youtube/ inside the project folder.
@@ -595,12 +596,12 @@ def captions_api(vid, langs):
 
 def captions_ytdlp(vid, langs):
     with tempfile.TemporaryDirectory() as td:
-        subprocess.run([sys.executable, "-m", "yt_dlp", "--no-update", "--skip-download", "--write-subs",
+        run = subprocess.run([sys.executable, "-m", "yt_dlp", "--no-update", "--skip-download", "--write-subs",
                         "--write-auto-subs", "--sub-langs", f"{langs[0]}.*,{langs[0]}", "--sub-format", "json3",
                         "-o", f"{td}/%(id)s.%(ext)s", watch_url(vid)], capture_output=True, text=True, timeout=240)
         files = sorted(pathlib.Path(td).glob("*.json3"))
         if not files:
-            raise RuntimeError("no captions")
+            raise RuntimeError("429 Too Many Requests" if "429" in (run.stderr or "") else "no captions")
         events = json.loads(files[0].read_text(encoding="utf-8")).get("events", [])
     segs = []
     for ev in events:
@@ -632,12 +633,11 @@ def paragraphs(segs, span=30.0, max_words=80):
     return out
 
 
-def cmd_transcripts(args):
-    ids = args.ids or picked_ids()
-    if not ids:
-        sys.exit("Nothing to fetch: no picks saved yet. Read them from the picker page and run `yt.py picks <ids>` first.")
+def with_libs():
+    """Make sure the transcript libraries are loaded. Returns an exit code if the command was re-run through uv, else None."""
     try:
         import youtube_transcript_api  # noqa: F401
+        return None
     except ImportError:
         if os.environ.get("LEARN_VIA_UV") or not shutil.which("uv"):
             sys.exit("The transcript step needs uv. Run `yt.py check` for the one-line installer.")
@@ -645,15 +645,17 @@ def cmd_transcripts(args):
         cmd += ["python", str(pathlib.Path(__file__).resolve())] + sys.argv[1:]
         return subprocess.call(cmd, env=dict(os.environ, LEARN_VIA_UV="1"))
 
-    out_dir = DATA / "transcripts"
+
+def save_transcripts(ids, out_dir, vids, lang, force):
+    """Fetch each video's captions into out_dir/<id>.md. vids maps id to what is known about it (title, channel)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    vids, langs = all_videos(), [args.lang, f"{args.lang}-US", f"{args.lang}-GB"]
+    langs = [lang, f"{lang}-US", f"{lang}-GB"]
     ok = cached = total_words = 0
-    failed = []
+    failed, busy = [], False
     for vid in ids:
         path = out_dir / f"{vid}.md"
         meta = vids.get(vid, {})
-        if path.exists() and not args.force:
+        if path.exists() and not force:
             cached += 1
             total_words += len(path.read_text(encoding="utf-8").split())
             continue
@@ -665,6 +667,7 @@ def cmd_transcripts(args):
             except Exception as e:
                 errors.append(f"{type(e).__name__}: {str(e).splitlines()[0][:100] if str(e) else ''}")
         if not segs:
+            busy = busy or any("IpBlocked" in e or "RequestBlocked" in e or "429" in e for e in errors)
             failed.append(vid)
             print(f"FAILED  {vid} | {meta.get('title', '')[:60]} | {' / '.join(errors)}")
             continue
@@ -682,9 +685,66 @@ def cmd_transcripts(args):
         print(f"ok      {vid} | {words:>6,} words | {meta.get('channel', '')[:22]} | {meta.get('title', '')[:60]}")
         time.sleep(0.4)
     print(f"\n{ok} fetched, {cached} already saved, {len(failed)} failed. About {total_words:,} words in all.")
-    print(f"Read them in {out_dir.relative_to(ROOT)}/")
-    if failed:
+    try:
+        print(f"Read them in {out_dir.relative_to(ROOT)}/")
+    except ValueError:
+        print(f"Read them in {out_dir}/")
+    if failed and busy:
+        print("YouTube is turning this computer away for asking too often (a temporary limit, not a missing transcript): "
+              + ", ".join(failed) + ". Wait an hour or so and run the same command again; nothing saved is lost.")
+    elif failed:
         print("No captions for: " + ", ".join(failed) + ". Carry on without them.")
+
+
+def cmd_transcripts(args):
+    ids = args.ids or picked_ids()
+    if not ids:
+        sys.exit("Nothing to fetch: no picks saved yet. Read them from the picker page and run `yt.py picks <ids>` first.")
+    rc = with_libs()
+    if rc is not None:
+        return rc
+    save_transcripts(ids, DATA / "transcripts", all_videos(), args.lang, args.force)
+    return 0
+
+
+# ---------- extract: transcripts straight from links, no key needed ----------
+
+ANY_LINK_RE = re.compile(r"(?:youtube\.com/(?:watch\?(?:[^\s#]*?&)?v=|shorts/|live/|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})")
+
+
+def video_ids(items, quiet=False):
+    """Video ids from links or bare ids, in order, without repeats."""
+    out = []
+    for it in items:
+        found = ANY_LINK_RE.findall(it) or ([it] if ID_RE.match(it) else [])
+        if not found and not quiet:
+            print(f"SKIPPED {it[:70]} | not a YouTube video link")
+        out += found
+    return list(dict.fromkeys(out))
+
+
+def public_info(vid):
+    """Title and channel from YouTube's public embed info. No key needed; empty if it cannot be reached."""
+    url = "https://www.youtube.com/oembed?format=json&url=" + urllib.parse.quote(watch_url(vid), safe="")
+    try:
+        with urllib.request.urlopen(url, timeout=15) as r:
+            d = json.load(r)
+        return {"title": d.get("title", ""), "channel": d.get("author_name", "")}
+    except Exception:
+        return {}
+
+
+def cmd_extract(args):
+    if not video_ids(args.links, quiet=True):
+        sys.exit("No YouTube video links found. Paste one or more links to a video.")
+    rc = with_libs()
+    if rc is not None:
+        return rc
+    ids = video_ids(args.links)
+    # Extract stands alone: it works in any folder, so it saves beside wherever the user is, not inside a learning project.
+    out_dir = pathlib.Path.cwd() / "youtube-transcripts"
+    vids = {v: public_info(v) for v in ids if args.force or not (out_dir / f"{v}.md").exists()}
+    save_transcripts(ids, out_dir, vids, args.lang, args.force)
     return 0
 
 
@@ -752,6 +812,11 @@ def main():
     p.add_argument("--force", action="store_true")
     p.add_argument("--lang", default="en")
     p.set_defaults(fn=cmd_transcripts)
+    p = sub.add_parser("extract")
+    p.add_argument("links", nargs="+")
+    p.add_argument("--force", action="store_true")
+    p.add_argument("--lang", default="en")
+    p.set_defaults(fn=cmd_extract)
     p = sub.add_parser("verify")
     p.add_argument("files", nargs="+")
     p.set_defaults(fn=cmd_verify)
