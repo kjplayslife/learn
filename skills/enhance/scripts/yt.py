@@ -170,17 +170,55 @@ class ApiError(Exception):
         self.code, self.reason, self.message = code, reason, message
 
 
+# Google gives every key 10,000 units a day and does not let a key ask how many are left,
+# so the plugin keeps its own count of what it has spent. A search costs 100; everything else costs 1.
+DAILY_QUOTA = 10000
+QUOTA_FILE = CONFIG.parent / "quota.json"
+
+
+def quota_day():
+    """Today's date where Google counts it: the quota resets at midnight Pacific time."""
+    try:
+        from zoneinfo import ZoneInfo
+        return dt.datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()
+    except Exception:
+        return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=8)).date().isoformat()
+
+
+def quota_used():
+    d = read_json(QUOTA_FILE, {}) or {}
+    return int(d.get("used", 0)) if d.get("day") == quota_day() else 0
+
+
+def quota_spend(units=0, all_gone=False):
+    used = DAILY_QUOTA if all_gone else min(DAILY_QUOTA, quota_used() + units)
+    try:
+        write_json(QUOTA_FILE, {"day": quota_day(), "used": used})
+    except OSError:
+        pass
+
+
+def quota_left():
+    """(units left, searches left) for today, as far as this plugin knows."""
+    left = max(0, DAILY_QUOTA - quota_used())
+    return left, left // 100
+
+
 def api_get(endpoint, key, **params):
     params["key"] = key
     url = f"{API}/{endpoint}?" + urllib.parse.urlencode(params)
     try:
         with urllib.request.urlopen(url, timeout=30) as r:
-            return json.load(r)
+            data = json.load(r)
+        quota_spend(100 if endpoint == "search" else 1)
+        return data
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors="replace")
         try:
             err = json.loads(body)["error"]
             reason = (err.get("errors") or [{}])[0].get("reason", "") or err.get("status", "")
+            if "quota" in reason.lower():
+                quota_spend(all_gone=True)
             raise ApiError(e.code, reason, err.get("message", "")) from None
         except (ValueError, KeyError):
             raise ApiError(e.code, "", body[:200]) from None
@@ -235,6 +273,7 @@ def cmd_check(args):
         try:
             api_get("videos", key, part="id", id="jNQXAC9IVRw")
             print(f"ok  YouTube key works (from {where})")
+            print(f"--  YouTube quota: about {quota_left()[1]} of 100 searches left today (this plugin's own count; resets at midnight Pacific)")
         except ApiError as e:
             problems.append("key")
             print(f"NO  YouTube key (from {where}): {explain(e)}")
@@ -473,6 +512,7 @@ def build_picker(suggest=None):
     vids = sorted(all_videos().values(), key=lambda r: (-r["score"], -r["views"]))
     data = {
         "title": project_title(), "suggest": suggest, "selected": picked_ids(), "keywords": title_keywords(vids),
+        "quota": {"day": quota_day(), "searches": quota_left()[1]},
         "rounds": [{"round": r["round"], "terms": r.get("terms", [])} for r in rounds()],
         "videos": [{"id": v["id"], "title": v["title"], "channel": v["channel"], "ch": v.get("channel_id", ""),
                     "desc": v.get("description", ""), "views": v["views"],
@@ -500,6 +540,7 @@ def cmd_page(args):
     if not n:
         sys.exit("No videos to show yet. Run a search first.")
     print(f"\nPicker page built: {n} videos.")
+    print(f"YouTube quota: about {quota_left()[1]} of 100 searches left today (shown on the picker too).")
     print("Publish it with the Artifact tool, from the project folder:")
     print(f'  file_path: "{PICKER}/picker.html"')
     print(f'  root: "{PICKER}"   files: ["thumbs.json"]')

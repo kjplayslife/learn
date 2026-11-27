@@ -76,6 +76,11 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .dd-panel.menu button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 12px;border-radius:var(--r-sm);font-size:var(--body-sm);font-weight:500}
 .dd-panel.menu button:hover,.dd-panel.menu button.on{background:var(--surface-2)}
 .dd-panel.menu button.on::after{content:"\2713";color:var(--text-2);font-size:var(--caption)}
+.quota{flex:none;font-size:var(--body-sm);color:var(--text-2);white-space:nowrap;cursor:help}
+.quota b{color:var(--text);font-weight:600}
+.quota.low b{color:#f59e0b}
+.dd-quota{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--border);color:var(--text-2);font-size:var(--body-sm)}
+@media (max-width:1100px){.quota{display:none}}
 .dd-round{margin-bottom:10px}
 .dd-round:last-child{margin-bottom:0}
 .dd-round h4{margin:0 0 4px;font-size:var(--body-sm);font-weight:600}
@@ -157,6 +162,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
     <div class="dd-panel menu"><button type="button" class="on" data-sort="score">Best match</button><button type="button" data-sort="views">Most views</button><button type="button" data-sort="newest">Newest</button><button type="button" data-sort="longest">Longest</button><button type="button" data-sort="shortest">Shortest</button></div></div>
   <span class="chip-sep"></span>
   <div class="chip-scroll" id="kws"></div>
+  <span class="quota" id="quota" hidden></span>
   <button type="button" class="chip" id="newround" hidden></button>
   <button type="button" class="chip" id="onlysel">Selected only</button>
   <div class="dd" id="dd"><button type="button" class="chip" id="ddbtn"></button><div class="dd-panel" id="ddpanel"></div></div>
@@ -263,6 +269,15 @@ D.rounds.forEach(r => {
   r.terms.forEach(t => ul.append(el("li", "", t)));
   box.append(h, ul); $("ddpanel").append(box);
 });
+/* YouTube quota: the plugin's own count from when this page was built. A new Pacific day means a fresh 100. */
+if (D.quota) {
+  let today = ""; try { today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date()); } catch (e) {}
+  const n = (today && today !== D.quota.day) ? 100 : D.quota.searches;
+  const why = "An estimate: it counts the searches this plugin has run today on this computer. Google gives 100 free searches a day and resets them at midnight Pacific time. A search round uses 6 to 9.";
+  const q = $("quota"); q.hidden = false; q.title = why; q.classList.toggle("low", n < 10);
+  q.append(el("b", "", String(n)), " searches left today");
+  $("ddpanel").append(el("p", "dd-quota", "About " + n + " of 100 YouTube searches left today. " + why));
+}
 const sortdd = $("sortdd"), dd = $("dd"), sortBtns = [...document.querySelectorAll("[data-sort]")];
 $("sortbtn").addEventListener("click", e => { e.stopPropagation(); dd.classList.remove("open"); sortdd.classList.toggle("open"); });
 $("ddbtn").addEventListener("click", e => { e.stopPropagation(); sortdd.classList.remove("open"); dd.classList.toggle("open"); });
