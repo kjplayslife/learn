@@ -12,7 +12,6 @@ Run it from the project folder:
   python3 yt.py page                       rebuild the picker page
   python3 yt.py picks [ID ...]             save the user's picks (when ids are given) and list them
   python3 yt.py transcripts [ID ...]       fetch transcripts for the picks (or the given ids)
-  python3 yt.py extract LINK ...           fetch transcripts straight from video links (needs no key)
   python3 yt.py verify FILE ...            check every YouTube timestamp link in these files
 
 Everything it writes goes in learn/youtube/ inside the project folder.
@@ -731,47 +730,6 @@ def cmd_transcripts(args):
     return 0
 
 
-# ---------- extract: transcripts straight from links, no key needed ----------
-
-ANY_LINK_RE = re.compile(r"(?:youtube\.com/(?:watch\?(?:[^\s#]*?&)?v=|shorts/|live/|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})")
-
-
-def video_ids(items, quiet=False):
-    """Video ids from links or bare ids, in order, without repeats."""
-    out = []
-    for it in items:
-        found = ANY_LINK_RE.findall(it) or ([it] if ID_RE.match(it) else [])
-        if not found and not quiet:
-            print(f"SKIPPED {it[:70]} | not a YouTube video link")
-        out += found
-    return list(dict.fromkeys(out))
-
-
-def public_info(vid):
-    """Title and channel from YouTube's public embed info. No key needed; empty if it cannot be reached."""
-    url = "https://www.youtube.com/oembed?format=json&url=" + urllib.parse.quote(watch_url(vid), safe="")
-    try:
-        with urllib.request.urlopen(url, timeout=15) as r:
-            d = json.load(r)
-        return {"title": d.get("title", ""), "channel": d.get("author_name", "")}
-    except Exception:
-        return {}
-
-
-def cmd_extract(args):
-    if not video_ids(args.links, quiet=True):
-        sys.exit("No YouTube video links found. Paste one or more links to a video.")
-    rc = with_libs()
-    if rc is not None:
-        return rc
-    ids = video_ids(args.links)
-    # Extract stands alone: it works in any folder, so it saves beside wherever the user is, not inside a learning project.
-    out_dir = pathlib.Path.cwd() / "youtube-transcripts"
-    vids = {v: public_info(v) for v in ids if args.force or not (out_dir / f"{v}.md").exists()}
-    save_transcripts(ids, out_dir, vids, args.lang, args.force)
-    return 0
-
-
 # ---------- verify ----------
 
 LINK_RE = re.compile(r"https?://(?:www\.|m\.)?(?:youtube\.com/watch\?(?:[^\s\"'<>)\]]*?&(?:amp;)?)?v=|youtu\.be/)"
@@ -839,11 +797,6 @@ def main():
     p.add_argument("--force", action="store_true")
     p.add_argument("--lang", default="en")
     p.set_defaults(fn=cmd_transcripts)
-    p = sub.add_parser("extract")
-    p.add_argument("links", nargs="+")
-    p.add_argument("--force", action="store_true")
-    p.add_argument("--lang", default="en")
-    p.set_defaults(fn=cmd_extract)
     p = sub.add_parser("verify")
     p.add_argument("files", nargs="+")
     p.set_defaults(fn=cmd_verify)

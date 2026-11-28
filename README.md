@@ -2,7 +2,7 @@
 
 A Claude Code plugin for getting good at something in real life. You tell Claude what you want to learn. It builds you a personal guide and a practice app, then improves both with the best YouTube videos on the subject.
 
-## The commands
+## The two commands
 
 **`/learn:start`** in a new, empty folder.
 1. Claude sends one big prompt in four sections: your goal, where you are now, your situation (time, what you have tried, every question you have), and what you want built. Answer it all in one go, by talking if you can. Long and messy is good.
@@ -18,15 +18,11 @@ A Claude Code plugin for getting good at something in real life. You tell Claude
 
 After that, use what it built and come back to the same folder whenever you have a question or results to report.
 
-**`/learn:extract <YouTube link>`** in any chat, any folder. No setup and no YouTube key.
-
-Paste one link or several. Claude reads the transcripts, writes a short doc explaining each video with links to the exact moments, and answers your questions about it. Use it whenever you see a video you would rather read than watch.
-
 ## What you need
 - The Claude desktop app (Code tab) or Claude Code.
 - Python 3.9 or newer.
 - [uv](https://docs.astral.sh/uv/), for the transcript step. Claude gives you the one-line installer if it is missing.
-- A free YouTube Data API key, for `/learn:enhance` only. No payment details. Saved once, works in every project.
+- A free YouTube Data API key. No payment details. Saved once, works in every project.
 
 ## Install
 ```
