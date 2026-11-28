@@ -47,3 +47,23 @@ python3 "$S/yt.py" check
 ```
 
 It makes one tiny request and, if Google refuses, says exactly why in plain words (the API is not enabled, the key was copied wrong, the key is restricted to other APIs, today's quota is used up). Fix that and run it again until it says **READY**. Then go back to the enhance steps.
+
+## Transcript backup (optional, only when YouTube limits transcripts)
+
+Read this only when `yt.py transcripts` says YouTube is turning this computer away. That is a temporary limit on the user's internet address, not a problem with their key or the videos. Offer both ways on and let them choose:
+
+1. **Wait.** An hour or so is usually enough. Run the same command again; whatever was saved is kept.
+2. **Use Supadata now.** A separate service that fetches the transcripts from its own computers. Its free plan gives 100 transcripts a month with no payment details. It is a company outside YouTube and this plugin; what it receives is the link of each video.
+
+For Supadata:
+
+1. Open https://dash.supadata.ai and sign up. Making the account and accepting its terms is theirs to do.
+2. Copy the API key from the dashboard and paste it into this chat.
+3. Save it (do not repeat it back in chat), then fetch again:
+
+```bash
+python3 "$S/yt.py" config supadata <the key>
+python3 "$S/yt.py" transcripts
+```
+
+From then on the script tries YouTube first and uses Supadata only for videos YouTube refuses, one credit each. It says how many credits it used.

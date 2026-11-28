@@ -101,6 +101,8 @@ python3 "$S/yt.py" transcripts
 
 The first run takes a minute while it fetches its libraries. Videos with no captions fail; say which, and carry on without them.
 
+If it says YouTube is turning this computer away, that is a temporary limit, not missing captions. Read the "Transcript backup" part of [setup.md](setup.md) and give the user the choice it describes: wait, or set up the free Supadata backup. Do not carry on to version 2 with most transcripts missing.
+
 Each transcript is `learn/youtube/transcripts/<id>.md`. Every paragraph starts with a ready-made timestamp link like `[4:20](https://www.youtube.com/watch?v=…&t=260s)`. **Those links are the only timestamps you may use.** Copy them; never write or adjust one by hand.
 
 ## 5. Read

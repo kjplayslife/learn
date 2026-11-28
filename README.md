@@ -23,6 +23,7 @@ After that, use what it built and come back to the same folder whenever you have
 - Python 3.9 or newer.
 - [uv](https://docs.astral.sh/uv/), for the transcript step. Claude gives you the one-line installer if it is missing.
 - A free YouTube Data API key. No payment details. Saved once, works in every project.
+- Optional: a free [Supadata](https://supadata.ai) key. Only a backup for the days YouTube limits how many transcripts your computer can pull. Claude offers it if that happens.
 
 ## Install
 ```

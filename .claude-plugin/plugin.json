@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "learn",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "Learn anything faster with Claude. /learn:start interviews you about your goal and builds a personal guide and practice app. /learn:enhance improves them with the best YouTube videos on the subject, linked to the exact moments.",
   "author": {
     "name": "KJ Rainey"

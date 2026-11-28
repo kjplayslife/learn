@@ -7,6 +7,7 @@ Run it from the project folder:
   python3 yt.py check                      is everything ready? (Python, uv, the YouTube key)
   python3 yt.py config key <KEY>           save the YouTube key once, for every project
   python3 yt.py config plan pro|max        remember the user's Claude plan
+  python3 yt.py config supadata <KEY>      optional: a Supadata key, the backup when YouTube limits transcripts
   python3 yt.py search "term" "term" ...   search, then build the picker page
   python3 yt.py suggest ID ...             pre-select these videos on the picker page
   python3 yt.py page                       rebuild the picker page
@@ -279,6 +280,8 @@ def cmd_check(args):
             problems.append("key")
             print(f"NO  YouTube key (from {where}): {explain(e)}")
 
+    backup, _ = setting("SUPADATA_API_KEY")
+    print("--  Transcript backup (Supadata, optional): " + ("key saved" if backup else "not set up; only needed if YouTube limits transcripts"))
     plan, _ = setting("LEARN_PLAN")
     print(f"--  Claude plan: {plan or 'not asked yet'}")
     print("\nREADY" if not problems else "\nNOT READY: " + ", ".join(problems))
@@ -292,6 +295,12 @@ def cmd_config(args):
             sys.exit("That does not look like a YouTube key (about 39 letters and digits, starting with AIza).")
         save_setting("YOUTUBE_API_KEY", value)
         print(f"Key saved in {CONFIG}. It now works in every project folder.")
+    elif args.name == "supadata":
+        value = args.value.strip()
+        if not re.match(r"^[A-Za-z0-9_.\-]{16,200}$", value):
+            sys.exit("That does not look like a Supadata key. Copy it again from https://dash.supadata.ai")
+        save_setting("SUPADATA_API_KEY", value)
+        print(f"Supadata key saved in {CONFIG}. Transcripts fall back to it whenever YouTube limits this computer.")
     else:
         value = args.value.strip().lower()
         if value not in ("pro", "max"):
@@ -638,6 +647,68 @@ def captions_ytdlp(vid, langs):
     return segs, "auto captions"
 
 
+SUPADATA = "https://api.supadata.ai/v1/transcript"
+
+
+class BackupError(Exception):
+    """Supadata could not help. stop=True means asking again for other videos is pointless."""
+    def __init__(self, message, stop=False):
+        super().__init__(message)
+        self.stop = stop
+
+
+def supadata_get(url, key):
+    req = urllib.request.Request(url, headers={"x-api-key": key, "User-Agent": "learn-plugin", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read().decode("utf-8") or "{}")
+        except ValueError:
+            body = {}
+        return e.code, body
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise BackupError(f"could not reach Supadata ({e})", stop=True)
+
+
+def captions_supadata(vid, langs, key):
+    """The backup: Supadata fetches the captions from its own servers. One credit per video on its free plan."""
+    q = urllib.parse.urlencode({"url": watch_url(vid), "lang": langs[0], "text": "false", "mode": "native"})
+    status, body = supadata_get(f"{SUPADATA}?{q}", key)
+    if status == 429 and "quota" not in json.dumps(body).lower():
+        time.sleep(3)
+        status, body = supadata_get(f"{SUPADATA}?{q}", key)
+    if status == 202 and body.get("jobId"):
+        job_url = f"{SUPADATA}/{body['jobId']}"
+        for _ in range(60):
+            time.sleep(2)
+            status, body = supadata_get(job_url, key)
+            state = body.get("status")
+            if state == "completed":
+                status = 200
+                break
+            if state == "failed":
+                raise BackupError(f"Supadata could not read it ({body.get('error') or 'failed'})")
+            if status not in (200, 202):
+                break
+        else:
+            raise BackupError("Supadata took too long")
+    if status == 401:
+        raise BackupError("Supadata refused the key. Copy it again from https://dash.supadata.ai and save it with `yt.py config supadata <key>`.", stop=True)
+    if status in (402, 429):
+        raise BackupError("the Supadata key is out of credits for this month (the free plan gives 100), or it is being asked too fast.", stop=True)
+    if status == 206:
+        raise BackupError("no captions")
+    if status != 200:
+        raise BackupError(f"Supadata answered {status} {body.get('message') or body.get('error') or ''}".strip())
+    content = body.get("content")
+    if not isinstance(content, list) or not content:
+        raise BackupError("no captions")
+    segs = [(float(c.get("offset") or 0) / 1000, float(c.get("duration") or 0) / 1000, c.get("text") or "") for c in content]
+    return segs, "captions via Supadata"
+
+
 def paragraphs(segs, span=30.0, max_words=80):
     """Group caption lines into short paragraphs: [(start second, text)]."""
     out, start, words = [], None, []
@@ -675,6 +746,9 @@ def save_transcripts(ids, out_dir, vids, lang, force):
     langs = [lang, f"{lang}-US", f"{lang}-GB"]
     ok = cached = total_words = 0
     failed, busy = [], False
+    backup_key, _ = setting("SUPADATA_API_KEY")
+    backup_used, backup_stop = 0, ""
+    BLOCK = ("IpBlocked", "RequestBlocked", "429")
     for vid in ids:
         path = out_dir / f"{vid}.md"
         meta = vids.get(vid, {})
@@ -683,14 +757,25 @@ def save_transcripts(ids, out_dir, vids, lang, force):
             total_words += len(path.read_text(encoding="utf-8").split())
             continue
         segs, kind, errors = None, "", []
-        for fetch in (captions_api, captions_ytdlp):
+        # Once YouTube has turned this computer away, stop knocking: the rest go straight to the backup.
+        for fetch in (() if busy and backup_key and not backup_stop else (captions_api, captions_ytdlp)):
             try:
                 segs, kind = fetch(vid, langs)
                 break
             except Exception as e:
                 errors.append(f"{type(e).__name__}: {str(e).splitlines()[0][:100] if str(e) else ''}")
+        blocked = busy if not errors else any(b in e for e in errors for b in BLOCK)
+        busy = busy or blocked
+        if not segs and blocked and backup_key and not backup_stop:
+            try:
+                segs, kind = captions_supadata(vid, langs, backup_key)
+                backup_used += 1
+                time.sleep(1.1)
+            except BackupError as e:
+                errors.append(f"Supadata: {e}")
+                if e.stop:
+                    backup_stop = str(e)
         if not segs:
-            busy = busy or any("IpBlocked" in e or "RequestBlocked" in e or "429" in e for e in errors)
             failed.append(vid)
             print(f"FAILED  {vid} | {meta.get('title', '')[:60]} | {' / '.join(errors)}")
             continue
@@ -712,9 +797,15 @@ def save_transcripts(ids, out_dir, vids, lang, force):
         print(f"Read them in {out_dir.relative_to(ROOT)}/")
     except ValueError:
         print(f"Read them in {out_dir}/")
-    if failed and busy:
+    if backup_used:
+        print(f"YouTube is limiting this computer, so {backup_used} came through Supadata ({backup_used} of its credits).")
+    if failed and busy and backup_stop:
+        print("YouTube is limiting this computer and the Supadata backup stopped: " + backup_stop
+              + " Still missing: " + ", ".join(failed) + ". Fix that, or wait an hour or so, and run the same command again; nothing saved is lost.")
+    elif failed and busy and not backup_key:
         print("YouTube is turning this computer away for asking too often (a temporary limit, not a missing transcript): "
-              + ", ".join(failed) + ". Wait an hour or so and run the same command again; nothing saved is lost.")
+              + ", ".join(failed) + ". Two ways on: wait an hour or so and run the same command again, or set up the "
+              "free Supadata backup (setup.md, 'Transcript backup') and run it again now. Nothing saved is lost.")
     elif failed:
         print("No captions for: " + ", ".join(failed) + ". Carry on without them.")
 
@@ -770,7 +861,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check").set_defaults(fn=cmd_check)
     p = sub.add_parser("config")
-    p.add_argument("name", choices=["key", "plan"])
+    p.add_argument("name", choices=["key", "plan", "supadata"])
     p.add_argument("value")
     p.set_defaults(fn=cmd_config)
     p = sub.add_parser("search")
