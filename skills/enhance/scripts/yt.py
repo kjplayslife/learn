@@ -2,7 +2,7 @@
 """YouTube helper for the learn plugin. One file, standard library only.
 (The transcripts command pulls two libraries through uv the first time it runs.)
 
-Run it from the project folder:
+Run it from inside the project's own folder (the one that holds learn/brief.md):
 
   python3 yt.py check                      is everything ready? (Python, uv, the YouTube key)
   python3 yt.py config key <KEY>           save the YouTube key once, for every project
@@ -53,6 +53,16 @@ def find_root():
 
 
 ROOT = find_root()
+
+
+def projects_below():
+    """Project folders inside this one, when this folder is the main Learn Projects folder and not a project itself."""
+    if (ROOT / "learn" / "brief.md").exists():
+        return []
+    try:
+        return sorted(d for d in ROOT.iterdir() if d.is_dir() and (d / "learn" / "brief.md").exists())
+    except OSError:
+        return []
 DATA = ROOT / "learn" / "youtube"
 
 
@@ -574,9 +584,9 @@ def cmd_page(args):
         sys.exit("No videos to show yet. Run a search first.")
     print(f"\nPicker page built: {n} videos.")
     print(f"YouTube quota: about {quota_left()[1]} of 100 searches left today (shown on the picker too).")
-    print("Publish it with the Artifact tool, from the project folder:")
-    print(f'  file_path: "{PICKER}/picker.html"')
-    print(f'  root: "{PICKER}"   files: ["thumbs.json"]')
+    print("Publish it with the Artifact tool:")
+    print(f'  file_path: "{ROOT / PICKER / "picker.html"}"')
+    print(f'  root: "{ROOT / PICKER}"   files: ["thumbs.json"]')
     print('  capabilities: {"db": {}}   title: "Video Picker"   icon: "video"')
     print("First time: a new artifact. After another search: publish again to the same link.")
     print('The user\'s picks are then in the artifact\'s database: collection "picks", document "current", field "ids".')
@@ -892,6 +902,11 @@ def main():
     p.add_argument("files", nargs="+")
     p.set_defaults(fn=cmd_verify)
     args = ap.parse_args()
+    if args.cmd not in ("check", "config"):
+        below = projects_below()
+        if below:
+            sys.exit("This is the main folder, not a project. Run the command from inside the project it is for, for example:\n"
+                     + "\n".join(f'  cd "{d}" && python3 yt.py {args.cmd} ...' for d in below[:12]))
     sys.exit(args.fn(args) or 0)
 
 

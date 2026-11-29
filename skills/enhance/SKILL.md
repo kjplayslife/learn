@@ -1,29 +1,39 @@
 ---
 name: enhance
-description: Enhance a learning project with YouTube. Finds where the guide and practice page are thin, searches YouTube for the people who teach exactly that, lets the user pick videos on a picker page that opens beside their other pages, reads the transcripts, and builds a version 2 with links to the exact moments, keeping version 1 as a snapshot. Triggers on "/learn:enhance", "learn enhance", "enhance my learning project", "enhance with youtube", "add youtube to this", "done picking videos", "search for more videos", "run another round".
+description: Enhance a learning project with YouTube. Finds where the guide and practice page are thin, searches YouTube for the people who teach exactly that, lets the user pick videos on a picker page that opens beside their other pages, reads the transcripts, and builds a version 2 as a new, separate page and doc with links to the exact moments, leaving version 1 exactly as it was. Triggers on "/learn:enhance", "learn enhance", "enhance my learning project", "enhance with youtube", "add youtube to this", "done picking videos", "search for more videos", "run another round".
 argument-hint: "[what to focus on]"
 ---
 
 # Learn: enhance
 
-The user has a version 1 built from your own knowledge and their brief. YouTube has what you lack: people demonstrating the technique, specialists giving real numbers, and coaches who disagree with the common advice. This skill finds those videos, the user chooses which to trust, and you fold what they add into a version 2.
+The user has a version 1 built from your own knowledge and their brief. YouTube has what you lack: people demonstrating the technique, specialists giving real numbers, and coaches who disagree with the common advice. This skill finds those videos, the user chooses which to trust, and you fold what they add into a version 2 that sits beside version 1.
 
 Focus for this run, if the user gave one: $ARGUMENTS
 
 ## How it runs
 
-One script does the YouTube work. Always run it from the project folder:
+One script does the YouTube work. Always run it from inside the project's own folder (step 0 finds it), so begin every command with the `cd`:
 
 ```bash
 S="${CLAUDE_PLUGIN_ROOT}/skills/enhance/scripts"
-python3 "$S/yt.py" <command>
+cd "<the project folder>" && python3 "$S/yt.py" <command>
 ```
 
-(On Windows the command is `python`, not `python3`.) Everything it saves goes in `learn/youtube/`.
+(On Windows the command is `python`, not `python3`.) Everything it saves goes in `learn/youtube/` inside the project folder. Every path in this skill (`learn/brief.md`, `<Name>.html`, `CLAUDE.md`) is inside the project folder too.
 
 ## 0. Where are we
 
-Read `learn/brief.md` and `CLAUDE.md`. If there is no brief but the folder holds things worth enhancing, write a short brief from them, show it in two lines, and go on. If there is nothing at all, run the `start` skill first.
+**Find the project first.** The user normally opens their main Learn Projects folder, which holds one folder per project. Look once:
+
+```bash
+test -f learn/brief.md && echo "THIS FOLDER IS A PROJECT"; find . -maxdepth 3 -path './*/learn/brief.md' 2>/dev/null
+```
+
+- This folder is a project → use it.
+- Projects are listed below it → use the one the user named, or the one this conversation is already about, or the only one there is. If you still cannot tell, ask which with a question card listing them. Never guess between two.
+- Neither → there is nothing to enhance yet. If the folder holds things worth enhancing that are not a learn project, make a project folder for them as the `start` skill describes, write a short brief there from what you find, show it in two lines, and go on. Otherwise run the `start` skill first.
+
+Then read that project's `learn/brief.md` and `CLAUDE.md`.
 
 Then look in `learn/youtube/` and resume from the right step, saying where in one line:
 - nothing there → step 1
@@ -76,8 +86,8 @@ It is a head start, not a decision: the picker opens with these selected and the
 The picker is a published artifact, so it opens beside the guide and the practice page like everything else in the project. There is no local server and nothing for the user to install or start.
 
 **Publish it** with the Artifact tool, exactly as the script prints:
-- `file_path`: `learn/youtube/picker/picker.html`
-- `root`: `learn/youtube/picker`, `files`: `["thumbs.json"]` (the thumbnails; a published page cannot load images from YouTube, so they travel with it)
+- `file_path`: the full path it prints, ending `learn/youtube/picker/picker.html`
+- `root`: the full path it prints, ending `learn/youtube/picker`; `files`: `["thumbs.json"]` (the thumbnails; a published page cannot load images from YouTube, so they travel with it)
 - `capabilities`: `{"db": {}}` (this is what lets the page save the picks where you can read them)
 - `icon`: `"video"`
 
@@ -122,16 +132,21 @@ Take only what would change what the user does or understands: a number, a cue t
 
 Do not ask for approval of a plan. Build it, then show what changed.
 
-**Keep version 1 first.** The user must always be able to go back.
-- **Interactive page:** copy the current `<Name>.html` to `learn/versions/<Name> v1.html` and publish that copy as its own artifact titled `<Name> v1 (snapshot)`. Then edit `<Name>.html` and publish it to the **same link as before**. The link the user already has becomes version 2 and keeps everything they have tracked. This only works if the saved-data shape and storage key stay exactly as `CLAUDE.md` records them: add fields, never rename or remove one. Show `v2` beside the page title.
-- **Doc:** leave the version 1 doc untouched. Create a new doc titled `<Title> v2`, built section by section from the original with the changes in place, and point the page's link at it.
+**Version 2 is a new thing beside version 1.** Never edit, rename, republish or open version 1 during this step. The user must be able to tell at a glance which is the original and which is the new one, and must never see the old page pop up half way through and take it for the result.
+- **Interactive page:** copy `<Name>.html` to `<Name> v2.html` in the project folder and make every change in the copy. Publish the copy as a **new artifact** (no `url`), with `v2` in its `<title>` and beside the title on the page. The original file, its artifact, its link and its title stay exactly as they are. Publish once, when the page is finished and checked, so the first thing the user sees is the real version 2.
+- **Doc:** leave the version 1 doc untouched. Create a new doc titled `<Title> v2`, built section by section from the original with the changes in place. The v2 page links to the v2 doc; the version 1 page keeps its link to the version 1 doc.
 - **Local files** (Markdown, or a page that was never published): write `<Name> v2.<ext>` beside the original and leave the original alone.
 
-If a version 2 already exists, the same rule moves up a number: the current one becomes the snapshot, and the new one is v3.
+If a version 2 already exists, the same rule moves up a number: copy the v2 file to `<Name> v3.html`, publish that as a new artifact, and leave v1 and v2 alone.
+
+**Carry their progress over.** A new page starts empty, so right after publishing copy what they have tracked so far from the previous version into the new one. `CLAUDE.md` records where each page saves (the collection and document names). With the `ArtifactData` tool (load it with ToolSearch if needed): `list` that collection on the previous version's link, then write the same documents under the same names to the new link with one `batch`. A page's private data sits under `data/users/me`; shared data sits under its own collection names; copy both. This only fits if the saved-data shape and names stay exactly as `CLAUDE.md` records them: add fields, never rename or remove one. The new page must declare the same capabilities as the old one.
+- Check one document came across, then tell the user in one line: their progress up to now is in version 2, and from here they use version 2 (anything they log in version 1 after this will not follow).
+- You can only copy the private progress of the person running this session. If the page is shared with someone else who tracks on it, say that their own progress stays in version 1.
+- If the previous page saved nothing yet, or only on the device (no database), say so in a line and move on.
 
 **How to weave it in.** Version 2 is the same thing, better. It is not version 1 with a YouTube section bolted on.
 - Put each addition inside the section, step or drill it improves. Add a new section only when nothing existing fits.
-- Keep the voice, the layout and the look.
+- Keep the voice, the layout and the look, including the settings button.
 - Respect every rule in the brief. A 15 minute routine stays 15 minutes: swap or sharpen, do not pile on.
 - When a video is plainly better than what version 1 says (more specific, better argued, more than one good source), change the text. When a video only disagrees, keep version 1 and note the disagreement in the change log.
 - Where advice touches health, money, the law or safety: changing what the user does needs two independent videos or one speaker with stated credentials, and no existing warning is ever removed.
@@ -141,7 +156,7 @@ If a version 2 already exists, the same rule moves up a number: the current one 
 
 **Check before showing anything.**
 ```bash
-python3 "$S/yt.py" verify "<Name>.html" learn/youtube/notes.md
+python3 "$S/yt.py" verify "<Name> v2.html" learn/youtube/notes.md
 ```
 Fix every error it reports. Check the page's script for syntax errors too. Doc links cannot be checked this way, which is why they are only ever copied from the transcripts or from verified notes.
 
@@ -163,15 +178,15 @@ Fix every error it reports. Check the page's script for syntax errors too. Doc l
 ## Still thin
 - <thin spots no picked video covered>
 ```
-2. Update `CLAUDE.md` and the brief's "What we are building" list: the current version of each thing with its link, where each snapshot is, and what is still thin.
-3. Tell the user, in a few lines per thing: what changed that matters to them, the links (version 2 and the version 1 snapshot), and what is still thin. Lead with corrections, because those are the changes that alter what they do tomorrow.
+2. Update `CLAUDE.md` and the brief's "What we are building" list: every version of each thing with its link and file, which one is current (the file to edit from now on), and what is still thin.
+3. Tell the user, in a few lines per thing: what changed that matters to them, the links (version 2 first, then the original, named so they cannot be mixed up), and what is still thin. Lead with corrections, because those are the changes that alter what they do tomorrow.
 4. Offer the next step in one line: another round aimed at what is still thin, or go and use it and come back with results.
 
 ## Rules
 
 - Never invent or edit a timestamp. Every one is copied from a transcript in this project.
-- Version 1 is never edited once version 2 exists.
-- Saved progress survives: the data shape and storage key never change.
+- A new version is always a new page and a new doc. Earlier versions are never edited, renamed, republished or opened while building.
+- Saved progress survives: it is copied into the new version, and the data shape and storage names never change.
 - Picks come from the picker page (or from ids and links the user pastes in chat). Save them with `yt.py picks <ids>` before fetching transcripts.
 - Nothing in this plugin runs a local server. Pages are published artifacts.
 - Do not fetch again what is already saved.

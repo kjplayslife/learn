@@ -13,17 +13,49 @@ The user wants to get good at something for real life. Your job is to get them f
 
 What they said when they started: $ARGUMENTS
 
+## Where projects live
+
+The user keeps one main folder (usually called "Learn Projects") and opens that same folder every time. Each thing they learn gets its own folder inside it:
+
+```
+Learn Projects/            the folder they open
+  CLAUDE.md                says what this folder is and lists the projects
+  Meal Prep/               one project
+    CLAUDE.md  learn/brief.md  Meal Prep Guide.html  ...
+  Guitar Basics/           another project
+```
+
+Everything a project makes stays inside its own folder, so projects never mix. Things that span projects (the YouTube key, their Claude plan) are saved once for the whole computer by the enhance step, not in any project.
+
 ## Before the first message
 
 Look at the folder once, quietly, with exactly this command. It cannot fail, so the user never sees an error before the first question:
 
 ```bash
-ls -A; test -f learn/brief.md && echo "HAS BRIEF" || echo "NEW PROJECT"
+ls -A; test -f learn/brief.md && echo "THIS FOLDER IS A PROJECT"; find . -maxdepth 3 -path './*/learn/brief.md' 2>/dev/null
 ```
 
-An empty or brand-new folder is the normal case: say nothing about it and go straight to the big prompt.
-- `learn/brief.md` exists: this folder already holds a learning project. Read it and `CLAUDE.md`, say in one line what the project is, and ask what they want: carry on with it, or start a different one (a different one goes in its own new folder, so the two never mix).
-- Notes, PDFs or a written brief are in the folder: read them. They count as part of the user's answer, so do not ask again for what they already say.
+Then decide which case this is. Only the last one costs the user a question.
+
+- **Empty folder, or a folder that already holds projects** (the `find` lists them, or its `CLAUDE.md` has a "Learn projects" section): this is their main folder. Say nothing about folders and go on. If what they said matches a project that is already there, read its `learn/brief.md` and `CLAUDE.md`, say in one line what it is, and ask whether to carry on with it or start a new one. Otherwise go straight to the big prompt.
+- **This folder is itself a project** (`learn/brief.md` is right here): they opened one project directly. Read it and `CLAUDE.md`, say in one line what the project is, and ask what they want: carry on with it, or start a different one. A different one needs the main folder: tell them to open the folder above this one and start there, so the two never mix.
+- **Notes, PDFs or a written brief are in the folder, and nothing else**: treat it as the main folder and read them. They count as part of the user's answer, so do not ask again for what they already say. Move them into the project folder once it exists.
+- **A folder full of other things** (Desktop, Documents, a code project): do not scatter projects among them. Ask once, with a question card when you have one: make a "Learn Projects" folder here and use it, or use a different folder they will open instead. If they choose the first, make it, use it as the main folder for this session, and tell them in one line to open that folder directly from now on.
+
+**The first time a main folder is used**, tell them how it works in two lines after the big prompt's answer comes back, not before: this folder is the home for everything they learn, each project gets its own folder inside it, and they open this same folder every time.
+
+**Making the project folder.** Do it in step 3, when the brief gives the project its name: create `<Project name>/` inside the main folder (plain words, the same three or four words as the brief's title; if that name is taken by a different project, add a word). From then on every file this skill mentions (`learn/brief.md`, `CLAUDE.md`, the page source) is inside that folder, and every command starts with `cd "<the project folder>" &&`.
+
+**Keep the main folder's list current.** When a project is created, add it to the main folder's own `CLAUDE.md` (create the file if needed; if one exists, add to it and leave the rest alone):
+
+```
+# Learn projects
+This folder holds learning projects made with the learn plugin, one folder each. Each project's own CLAUDE.md and learn/brief.md describe it; read those before working on it.
+
+| Project | Folder | Goal | Started |
+|---|---|---|---|
+| <name> | <folder>/ | <one line> | <date> |
+```
 
 ## 1. The big prompt
 
@@ -85,7 +117,7 @@ One or two things is normal. Three is the most for a first version. A person who
 
 Then show the brief in chat, short enough to read in one go: the goal in one line, where they are starting, the rules the plan must respect, and what you will build, each thing in a line or two tied to something they said. Ask one question: build this? Use a question card with "Build it" and "Change something" when you have one. This is the only confirmation; once they say yes, build without stopping.
 
-Save it as `learn/brief.md` in this shape. This file is the project's memory; every later session and the enhance step start from it.
+Make the project folder now (see "Making the project folder") and save the brief inside it as `learn/brief.md` in this shape. This file is the project's memory; every later session and the enhance step start from it.
 
 ```
 # <Project name, three or four words>
@@ -119,9 +151,9 @@ No more questions from here unless something makes the brief impossible. Build t
 **The doc.** Load the docs skill and follow it. Lead with the answer to their biggest worry, then the plan, then the reasons. Give "Your questions, answered" its own section and answer every question from the brief, in their order. If this session has no docs tools, write it as a Markdown file in the project folder.
 
 **The interactive page.** Read [design.md](design.md) and use it as the look. Follow the Artifact tool's own rules for writing and publishing a page, and load the `artifact-capabilities` skill when the page keeps data (a tracker, a streak, check-in results), so progress is saved for the user and not lost when they close the page.
-- Save the page source in the project folder as `<Name>.html`. That file is the one you edit from now on.
+- Save the page source in the project folder as `<Name>.html`. That file is the one you edit for small fixes. A later version made by the enhance step is a new file and a new page beside it; this one is then left alone.
 - Keep the content as data at the top of the script (a list of drills, steps, sessions, each with a short key) and the logic below it. Later versions add to that data without touching what the user has saved.
-- Give the saved data a fixed shape and storage key and note both in `CLAUDE.md`. They never change.
+- Give the saved data a fixed shape and fixed names (the collection and document it is saved under) and note them in `CLAUDE.md`. They never change, because a later version copies the user's progress across by those names.
 - The first screen is what to do today, with one button to start.
 - Every page has the settings button from design.md in its header (light or dark, accent color, text size). Paste that script as it is; the user's choice there wins over the accent you picked.
 - Check the script for syntax errors before publishing. A broken script fails silently and every button dies.
@@ -130,11 +162,11 @@ No more questions from here unless something makes the brief impossible. Build t
 
 ## 5. Hand over
 
-1. Write `CLAUDE.md` in the project folder (or add a section to it) so any future session picks the project up cold: what the project is in two lines, a table of what was built with links and file paths, the rules from the brief that every change must respect, the saved-data shape, and that `learn/brief.md` is the full brief. Add the links to the brief's "What we are building" list too.
+1. Write `CLAUDE.md` in the project folder (or add a section to it), and add the project to the main folder's list, so any future session picks the project up cold: what the project is in two lines, a table of what was built with links and file paths, the rules from the brief that every change must respect, the saved-data shape, and that `learn/brief.md` is the full brief. Add the links to the brief's "What we are building" list too.
 2. Walk the user through each thing you made, a few lines each: what it is, how to use it, and the first thing to do with it today. Give the links.
-3. Tell them the habit that makes this work: use it, and come back to this folder whenever they have a question, hit a wall, or have results to report. The plan is meant to change as they learn.
-4. Ask one question: enhance it with YouTube now, or later? Explain it in a line: you search YouTube for the people who teach this best, they pick the videos, and you fold what those videos add into a version 2, with links to the exact moments. Now → run the `enhance` skill of this plugin. Later → tell them to say `/learn:enhance` in this folder when they are ready.
+3. Tell them the habit that makes this work: use it, and come back to their main folder whenever they have a question, hit a wall, or have results to report. The plan is meant to change as they learn.
+4. Ask one question: enhance it with YouTube now, or later? Explain it in a line: you search YouTube for the people who teach this best, they pick the videos, and you fold what those videos add into a version 2, with links to the exact moments. Now → run the `enhance` skill of this plugin. Later → tell them to open their main folder and say `/learn:enhance` when they are ready.
 
 ## When they come back
 
-A later message in this folder is part of the same project. Read `learn/brief.md` and `CLAUDE.md`, then answer the question or adjust the plan from what they report. Change the doc and the page in place for small fixes; update the brief when the goal, the limits or the starting point move.
+A later message is usually about a project that already exists. Find which one from what they say and the main folder's list (ask if two could fit), read its `learn/brief.md` and `CLAUDE.md`, then answer the question or adjust the plan from what they report. Change the current version of the doc and the page in place for small fixes; update the brief when the goal, the limits or the starting point move.
